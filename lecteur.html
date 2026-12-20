@@ -8,6 +8,20 @@
   <title>Lecteur - My Lessons</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/theme.js"></script>
+  <script>
+    // Si le lecteur ne démarre pas, on affiche la cause à l'écran
+    window.__ml = { started: false };
+    function mlShow(msg) {
+      var s = document.getElementById("status");
+      if (!s) { document.addEventListener("DOMContentLoaded", function () { mlShow(msg); }); return; }
+      if (!s.textContent) { s.className = "rstatus bad"; s.textContent = "Erreur : " + msg; }
+    }
+    window.addEventListener("error", function (e) {
+      mlShow((e.message || "script") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+    });
+    window.addEventListener("unhandledrejection", function (e) { mlShow(String((e.reason && e.reason.message) || e.reason)); });
+    setTimeout(function () { if (!window.__ml.started) mlShow("le lecteur n'a pas démarré (fichier js manquant ou ancien ?)"); }, 6000);
+  </script>
   <style>
     body { background: var(--paper); }
     .theme-btn { display: none; }
@@ -72,8 +86,8 @@
   <script src="js/config.js"></script>
   <script src="js/app.js"></script>
   <script type="module">
-    import * as pdfjsLib from "./js/pdfjs/pdf.min.js";
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("js/pdfjs/pdf.worker.min.js", location.href).href;
+    window.__ml.started = true;
+    let pdfjsLib = null;   // chargé plus bas (import dynamique)
 
     const file = params.get("f");
     const title = params.get("t") || "Cours";
@@ -307,6 +321,12 @@
     });
 
     (async () => {
+      try {
+        pdfjsLib = await import("./js/pdfjs/pdf.min.js");
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("js/pdfjs/pdf.worker.min.js", location.href).href;
+      } catch (e) {
+        return setStatus("Impossible de charger le lecteur (" + ((e && e.message) || e) + ").", true, true);
+      }
       if (!file) return setStatus("Fichier introuvable.", true);
       let t;
       try { t = new URL(absUrl(file)); } catch (e) { return setStatus("Fichier introuvable.", true); }
