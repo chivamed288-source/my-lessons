@@ -31,6 +31,21 @@
     .pg { position: relative; margin: 0 auto 12px; background: #fff; box-shadow: var(--shadow); border-radius: 4px; overflow: hidden; }
     .pg canvas { display: block; }
     #pages { touch-action: pan-x pan-y; }
+    /* Couche de texte (invisible) au-dessus de l'image : permet de sélectionner et copier */
+    .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-size-adjust: none; -webkit-text-size-adjust: none;
+      transform-origin: 0 0; z-index: 1; color-scheme: only light;
+      --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+    .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%;
+      -webkit-user-select: text; user-select: text; }
+    .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+      z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+      --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+    .textLayer .markedContent { display: contents; }
+    .textLayer ::selection { background: rgba(91, 91, 240, .35); }
+    .trbtn { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); transform: translateX(-50%); z-index: 45;
+      padding: 12px 22px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; color: #fff; cursor: pointer;
+      background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: var(--shadow); }
+    .trbtn[hidden] { display: none; }
     .zoom { display: flex; gap: 8px; }
     @media (hover: none) and (pointer: coarse) { .zoom { display: none; } }
     .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%);
@@ -51,6 +66,7 @@
     </button>
   </header>
   <div id="status" class="rstatus" role="status"></div>
+  <button id="tr" class="trbtn" type="button" hidden>Traduire</button>
   <div id="pages"><div id="zoomer"></div></div>
 
   <script src="js/config.js"></script>
@@ -115,6 +131,8 @@
 
     function clearPage(p) {
       if (p.task) { try { p.task.cancel(); } catch (e) {} p.task = null; }
+      if (p.tl) { try { p.tl.cancel(); } catch (e) {} p.tl = null; }
+      p.text.replaceChildren();
       p.canvas.width = 0; p.canvas.height = 0; p.rendered = false;
     }
 
@@ -140,6 +158,12 @@
         p.task = page.render({ canvasContext: c.getContext("2d"), canvas: c, viewport: vp });
         await p.task.promise;
         p.task = null;
+        if (g !== gen) { clearPage(p); throw new Error("stale"); }
+        // texte sélectionnable
+        p.text.replaceChildren();
+        p.text.style.setProperty("--total-scale-factor", s);
+        p.tl = new pdfjsLib.TextLayer({ textContentSource: page.streamTextContent(), container: p.text, viewport: page.getViewport({ scale: s }) });
+        await p.tl.render();
         p.rendered = (g === gen);
         if (!p.rendered) clearPage(p);
       } catch (e) { /* annulé ou page illisible */ }
@@ -222,6 +246,26 @@
     holder.addEventListener("touchend", endPinch);
     holder.addEventListener("touchcancel", endPinch);
 
+    // Traduire le texte sélectionné (change "ar" pour une autre langue : "fr", "en"...)
+    const TRANSLATE_TO = "ar";
+    const trBtn = document.getElementById("tr");
+    let lastSel = "", hideT = null, keepBtn = false;
+    document.addEventListener("selectionchange", () => {
+      const sel = window.getSelection();
+      const text = sel ? sel.toString().trim() : "";
+      const n = sel && sel.anchorNode;
+      const inside = !!n && holder.contains(n.nodeType === 1 ? n : n.parentNode);
+      clearTimeout(hideT);
+      if (text && inside) { lastSel = text.slice(0, 500); trBtn.hidden = false; }
+      else hideT = setTimeout(() => { if (!keepBtn) trBtn.hidden = true; }, 800);
+    });
+    trBtn.addEventListener("pointerdown", () => { keepBtn = true; clearTimeout(hideT); });
+    trBtn.addEventListener("click", () => {
+      keepBtn = false;
+      window.open("https://translate.google.com/?sl=auto&tl=" + TRANSLATE_TO + "&op=translate&text=" + encodeURIComponent(lastSel), "_blank", "noopener");
+      trBtn.hidden = true;
+    });
+
     // Partage : on envoie le vrai fichier PDF (qualité d'origine), sinon le lien
     let shareFile = null;
     function toast(text) {
@@ -281,9 +325,10 @@
           const div = el("div", { class: "pg" });
           div.dataset.n = n;
           const canvas = el("canvas");
-          div.append(canvas);
+          const text = el("div", { class: "textLayer" });
+          div.append(canvas, text);
           zoomer.append(div);
-          pages.push({ n, div, canvas, rendered: false, rendering: false, visible: false, task: null });
+          pages.push({ n, div, canvas, text, tl: null, rendered: false, rendering: false, visible: false, task: null });
         }
         setStatus("");
         info.textContent = "1 / " + pdf.numPages;

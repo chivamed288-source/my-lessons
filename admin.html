@@ -31,8 +31,8 @@
         <div class="field"><label for="type">Type</label>
           <select id="type" class="search">
             <option value="cours">Cours</option><option value="td">TD</option>
-            <option value="tp">TP</option><option value="examen">Examen</option>
-            <option value="archive">Archive</option>
+            <option value="tp">TP</option>
+            <option value="archive">Archive devoir</option><option value="examen">Archive exams</option>
           </select></div>
         <div class="field"><label for="title">Titre (facultatif)</label>
           <input id="title" class="search" type="text" placeholder="Ex : Chapitre 2 - Ordonnancement"></div>
@@ -126,7 +126,7 @@
             loadMine();
           });
           ul.append(el("li", { class: "row" },
-            el("span", {}, r.title, el("small", {}, r.level + " · " + r.semester + " · " + subjectName(r.level, r.semester, r.subject) + " · " + r.type)),
+            el("span", {}, r.title, el("small", {}, r.level + " · " + r.semester + " · " + subjectName(r.level, r.semester, r.subject) + " · " + ((TYPES.find(t => t[0] === r.type) || [0, r.type])[1]))),
             del));
         });
         box.append(ul);

@@ -45,8 +45,8 @@ const TYPES = [
   ["cours", "Cours"],
   ["td", "TD"],
   ["tp", "TP"],
-  ["examen", "Examens"],
-  ["archive", "Archive"]
+  ["archive", "Archive devoir"],
+  ["examen", "Archive exams"]
 ];
 
 // Un fichier est "Nouveau" pendant ce nombre de jours (change ce chiffre si besoin)
