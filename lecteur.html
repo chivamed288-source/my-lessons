@@ -103,6 +103,36 @@
       if (history.length > 1) history.back(); else location.href = "index.html";
     });
 
+    // Charge la bibliothèque PDF : d'abord celle du site (marche hors ligne), sinon une copie en ligne
+    async function loadPdfJs() {
+      const base = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/legacy/build/";
+      const sources = [
+        { lib: "./js/pdfjs/pdf.min.js", worker: new URL("js/pdfjs/pdf.worker.min.js", location.href).href },
+        { lib: base + "pdf.min.mjs", worker: base + "pdf.worker.min.mjs" }
+      ];
+      let firstError = null;
+      for (const src of sources) {
+        try {
+          const lib = await import(src.lib);
+          lib.GlobalWorkerOptions.workerSrc = src.worker;
+          return lib;
+        } catch (e) { firstError = firstError || e; }
+      }
+      throw firstError;
+    }
+    // Dit précisément quel fichier pose problème (404, trop petit...)
+    async function diagnose() {
+      const out = [];
+      for (const f of ["js/pdfjs/pdf.min.js", "js/pdfjs/pdf.worker.min.js", "js/app.js"]) {
+        try {
+          const r = await fetch(f, { cache: "no-store" });
+          const size = Number(r.headers.get("content-length")) || (await r.clone().text()).length;
+          out.push(f.split("/").pop() + " : HTTP " + r.status + ", " + Math.round(size / 1024) + " Ko");
+        } catch (e) { out.push(f.split("/").pop() + " : inaccessible"); }
+      }
+      return "[" + out.join(" | ") + "]";
+    }
+
     function setStatus(text, bad, withRetry) {
       statusEl.replaceChildren(text || "");
       statusEl.className = "rstatus" + (bad ? " bad" : "");
@@ -322,10 +352,10 @@
 
     (async () => {
       try {
-        pdfjsLib = await import("./js/pdfjs/pdf.min.js");
-        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("js/pdfjs/pdf.worker.min.js", location.href).href;
+        pdfjsLib = await loadPdfJs();
       } catch (e) {
-        return setStatus("Impossible de charger le lecteur (" + ((e && e.message) || e) + ").", true, true);
+        const detail = await diagnose();
+        return setStatus("Impossible de charger le lecteur. " + detail, true, true);
       }
       if (!file) return setStatus("Fichier introuvable.", true);
       let t;
